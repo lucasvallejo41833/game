@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Israeli Crusaders 3D — Island RPG</title>
+<style>
+  * { box-sizing: border-box; user-select: none; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { margin: 0; overflow: hidden; background: #0f172a; color: #fff; }
+  canvas { display: block; }
+
+  /* Lock Overlay */
+  #lockOverlay {
+    position: fixed; inset: 0; background: rgba(10, 18, 34, 0.55); backdrop-filter: blur(4px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 60; cursor: pointer;
+  }
+  .play-card {
+    background: rgba(15, 23, 42, 0.92); border: 3px solid #38bdf8; border-radius: 22px;
+    padding: 28px 40px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.6); max-width: 460px;
+  }
+  .play-card h1 { margin: 0 0 8px; font-size: 28px; color: #fbbf24; letter-spacing: 0.5px; }
+  .play-card p { margin: 0 0 18px; color: #cbd5e1; font-size: 14px; line-height: 1.5; }
+  .play-btn {
+    background: linear-gradient(135deg, #2563eb, #38bdf8); color: #fff; border: none; border-radius: 14px;
+    padding: 12px 28px; font-size: 17px; font-weight: 900; cursor: pointer; box-shadow: 0 6px 20px rgba(56,189,248,0.4);
+  }
+
+  /* Crosshair */
+  #crosshair {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 8px; height: 8px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.75);
+    pointer-events: none; z-index: 10; display: none;
+  }
+
+  /* HUD */
+  .hud-tl { position: fixed; top: 14px; left: 14px; display: flex; flex-direction: column; gap: 8px; width: 270px; pointer-events: none; }
+  .pill {
+    background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(6px); border: 2px solid #334155;
+    border-radius: 14px; padding: 7px 12px; display: flex; align-items: center; gap: 10px; box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  .bar-wrap { flex: 1; height: 18px; background: #1e293b; border-radius: 9px; overflow: hidden; position: relative; border: 1px solid #475569; }
+  .bar-fill { height: 100%; transition: width 0.18s; }
+  .hp-fill { background: linear-gradient(90deg, #16a34a, #4ade80); }
+  .xp-fill { background: linear-gradient(90deg, #d97706, #fbbf24); }
+  .bar-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; text-shadow: 0 1px 2px #000; }
+
+  .quest-box { background: rgba(15, 23, 42, 0.88); border: 2px solid #475569; border-radius: 12px; padding: 10px 12px; }
+  .quest-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: #fbbf24; font-weight: 900; margin-bottom: 3px; }
+  .quest-desc { font-size: 13px; font-weight: 700; }
+
+  .hud-tr { position: fixed; top: 14px; right: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+  .level-pill { background: rgba(15, 23, 42, 0.88); border: 2px solid #f59e0b; border-radius: 14px; padding: 8px 14px; width: 230px; pointer-events: none; }
+  #minimap { border-radius: 50%; border: 3px solid #38bdf8; background: rgba(15, 23, 42, 0.85); box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
+  .side-btns { display: flex; flex-direction: column; gap: 6px; width: 155px; }
+  .side-btn {
+    background: rgba(15, 23, 42, 0.9); border: 2px solid #64748b; color: #fff; border-radius: 12px;
+    padding: 8px 12px; font-weight: 800; cursor: pointer; font-size: 13px; text-align: left;
+  }
+  .side-btn:hover { border-color: #38bdf8; }
+
+  .hud-bottom { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+  .controls-hint { background: rgba(15, 23, 42, 0.8); border: 1px solid #475569; border-radius: 10px; padding: 4px 14px; font-size: 11px; font-weight: 700; color: #cbd5e1; }
+  .hotbar { display: flex; gap: 8px; }
+  .slot {
+    width: 54px; height: 54px; background: rgba(15, 23, 42, 0.9); border: 2px solid #64748b; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center; font-size: 22px; position: relative; overflow: hidden;
+  }
+  .slot.active { border-color: #a855f7; box-shadow: 0 0 14px rgba(168,85,247,0.6); }
+  .slot .key { position: absolute; bottom: 2px; right: 5px; font-size: 10px; font-weight: 900; color: #94a3b8; }
+  .slot .cd { position: absolute; inset: 0; background: rgba(0,0,0,0.65); display: none; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; }
+
+  #promptBanner {
+    position: fixed; bottom: 105px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.94);
+    border: 2px solid #38bdf8; border-radius: 12px; padding: 8px 18px; font-weight: 800; display: none; z-index: 15;
+  }
+  #toast {
+    position: fixed; top: 82px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, #0284c7, #2563eb);
+    border: 2px solid #fff; border-radius: 14px; padding: 10px 22px; font-weight: 800; font-size: 15px;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.45); display: none; z-index: 50;
+  }
+  #dmgLayer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 12; }
+  .dmg-num {
+    position: absolute; font-weight: 900; font-size: 18px; text-shadow: 0 2px 4px #000;
+    animation: floatUp 0.8s ease-out forwards;
+  }
+  @keyframes floatUp { from { opacity: 1; transform: translate(-50%, 0) scale(1.15); } to { opacity: 0; transform: translate(-50%, -44px) scale(0.9); } }
+
+  /* Modals */
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.68); display: none; align-items: center; justify-content: center; z-index: 70; }
+  .modal { background: #f8fafc; color: #0f172a; border: 4px solid #1e293b; border-radius: 20px; width: 720px; max-width: 94vw; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; }
+  .modal-head { background: #1e293b; color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; font-size: 19px; font-weight: 900; }
+  .close-btn { background: #ef4444; border: none; color: #fff; width: 32px; height: 32px; border-radius: 50%; font-weight: 900; cursor: pointer; }
+  .modal-body { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .btn { padding: 8px 14px; border-radius: 10px; border: 2px solid #1e293b; font-weight: 800; cursor: pointer; }
+  .btn-blue { background: #2563eb; color: #fff; } .btn-green { background: #16a34a; color: #fff; } .btn-orange { background: #d97706; color: #fff; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .card { background: #fff; border: 3px solid #cbd5e1; border-radius: 14px; padding: 10px; text-align: center; display: flex; flex-direction: column; gap: 5px; }
+  .card.epic { border-color: #a855f7; background: #faf5ff; } .card.rare { border-color: #3b82f6; background: #eff6ff; }
+  .card.equipped { box-shadow: 0 0 0 3px #22c55e; }
+  .island-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border: 2px solid #cbd5e1; border-radius: 14px; background: #fff; }
+  .island-row.current { border-color: #0284c7; background: #e0f2fe; }
+</style>
+</head>
+<body>
+
+<div id="lockOverlay">
+  <div class="play-card">
+    <h1>⚔️ Israeli Crusaders 3D</h1>
+    <p>Mouse-locked 3D action RPG. Clear <b>Tel Aviv Island</b> (defeat 6 Goblin Guards + the Harbor Warlord Boss) to shatter the barrier and unlock <b>Lost City</b>.</p>
+    <button class="play-btn">Click to Lock Mouse & Play</button>
+  </div>
+</div>
+
+<div id="crosshair"></div>
+<div id="dmgLayer"></div>
+
+<div class="hud-tl">
+  <div class="pill">
+    <span>❤️</span>
+    <div class="bar-wrap"><div id="hpFill" class="bar-fill hp-fill" style="width:100%"></div><div id="hpText" class="bar-text">500 / 500</div></div>
+  </div>
+  <div class="pill">
+    <span style="color:#fbbf24;font-weight:900;font-size:18px;">₪</span>
+    <div style="font-weight:900;font-size:15px;"><span id="goldText">200</span> / <span id="capText">2500</span></div>
+  </div>
+  <div class="pill">
+    <span>⚔️</span>
+    <div style="font-weight:800;font-size:13px;">Power: <b id="powerText">35</b> &nbsp;|&nbsp; Pet: <b id="petBuffText">None</b></div>
+  </div>
+  <div class="quest-box">
+    <div class="quest-title">Island Quest</div>
+    <div id="questText" class="quest-desc">Defeat Goblin Guards: 0 / 6</div>
+  </div>
+</div>
+
+<div class="hud-tr">
+  <div class="level-pill">
+    <div style="display:flex;justify-content:space-between;font-weight:900;font-size:13px;margin-bottom:4px;">
+      <span id="lvlText">Level 1</span>
+      <span id="islandBadge" style="color:#38bdf8;">Tel Aviv Island</span>
+    </div>
+    <div class="bar-wrap"><div id="xpFill" class="bar-fill xp-fill" style="width:0%"></div><div id="xpText" class="bar-text">0 / 100 XP</div></div>
+  </div>
+  <canvas id="minimap" width="136" height="136"></canvas>
+  <div class="side-btns">
+    <button class="side-btn" onclick="openModal('invModal')">🎒 Inventory (I)</button>
+    <button class="side-btn" onclick="openModal('mapModal')">🗺️ World Map (M)</button>
+  </div>
+</div>
+
+<div id="promptBanner"></div>
+<div id="toast"></div>
+
+<div class="hud-bottom">
+  <div class="controls-hint">Mouse: Look | LMB: Attack | RMB/F: Block | 2: Spin | 3: Slam | Q: Dash | E: Interact | 5: Potion | ESC: Unlock Mouse</div>
+  <div class="hotbar">
+    <div class="slot active">⚔️<span class="key">LMB</span></div>
+    <div class="slot">🌀<span class="key">2</span><div id="cd2" class="cd"></div></div>
+    <div class="slot">💥<span class="key">3</span><div id="cd3" class="cd"></div></div>
+    <div class="slot">💨<span class="key">Q</span><div id="cdQ" class="cd"></div></div>
+    <div class="slot">🛡️<span class="key">F</span></div>
+    <div class="slot">🧪<span id="potCount" class="key">3</span></div>
+  </div>
+</div>
+
+<div id="invModal" class="modal-bg">
+  <div class="modal">
+    <div class="modal-head"><span>🎒 Inventory & Upgrades</span><button class="close-btn" onclick="closeModals()">✕</button></div>
+    <div class="modal-body">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-blue" onclick="equipBest()">✔ Equip Best</button>
+        <button class="btn btn-green" onclick="mergeAll()">⭐ Merge 3x</button>
+        <button class="btn btn-orange" onclick="sellUnused()">💰 Sell Unused</button>
+      </div>
+      <div id="invGrid" class="grid"></div>
+    </div>
+  </div>
+</div>
+
+<div id="mapModal" class="modal-bg">
+  <div class="modal">
+    <div class="modal-head"><span>🗺️ World Map</span><button class="close-btn" onclick="closeModals()">✕</button></div>
+    <div class="modal-body" id="mapList"></div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// --- GLB ASSET PATHS (Optional: drop your .glb files in ./models/ to auto-override) ---
+const MODEL_PATHS = {
+  player: './models/character.glb',
+  buildingA: './models/building_bauhaus.glb',
+  buildingB: './models/building_cafe.glb',
+  palmTree: './models/palm_tree.glb',
+  goblin: './models/goblin.glb',
+  boss: './models/boss.glb',
+  boat: './models/harbor_boat.glb'
+};
+
+// --- SOUND SYNTH (Zero external audio files needed) ---
+let audioCtx = null;
+function playTone(freq, dur = 0.1, type = 'triangle', vol = 0.08) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.45, audioCtx.currentTime + dur);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+  } catch {}
+}
+
+// --- GAME STATE ---
+const state = {
+  island: 'telaviv',
+  unlocked: { telaviv: true, lostcity: false, atlantis: false },
+  hp: 500, maxHp: 500,
+  gold: 200, goldCap: 2500, goldMult: 1.0,
+  level: 1, xp: 0, xpNext: 100, potions: 3,
+  kills: 0, bossSpawned: false, bossDefeated: false,
+  pet: null,
+  inventory: [
+    { id: 1, name: 'Wooden Sword', type: 'sword', dmg: 22, rarity: 'common', equipped: true },
+    { id: 2, name: 'Royal Tuxedo', type: 'armor', hp: 120, rarity: 'epic', equipped: true },
+    { id: 3, name: 'Blue Kippah', type: 'kippah', dmg: 6, rarity: 'rare', equipped: true },
+    { id: 4, name: 'Guard Wallet', type: 'wallet', cap: 2500, mult: 1.25, rarity: 'rare', equipped: true }
+  ],
+  nextId: 5
+};
+
+// --- THREE.JS RENDERER, IBL & BLOOM ---
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x67c6ff);
+scene.fog = new THREE.FogExp2(0x8be0ff, 0.0038);
+
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 450);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.32, 0.4, 0.92));
+composer.addPass(new OutputPass());
+
+// Lighting + Sun Sphere
+scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x365314, 0.65));
+const sun = new THREE.DirectionalLight(0xfff5e4, 1.8);
+sun.position.set(55, 78, 40);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0005;
+const sc = 65;
+sun.shadow.camera.left = -sc; sun.shadow.camera.right = sc; sun.shadow.camera.top = sc; sun.shadow.camera.bottom = -sc;
+scene.add(sun);
+
+const sunOrb = new THREE.Mesh(new THREE.SphereGeometry(7, 20, 20), new THREE.MeshBasicMaterial({ color: 0xfffbeb }));
+sunOrb.position.set(140, 150, -120);
+scene.add(sunOrb);
+
+// --- PROCEDURAL PBR TEXTURES ---
+function makeTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  drawFn(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeatX, repeatY);
+  return t;
+}
+
+const roadTex = makeTex(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#334155'; ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 400; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(Math.random() * w, Math.random() * h, 3, 3);
+  }
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(10, 0, 6, h); ctx.fillRect(w - 16, 0, 6, h);
+  ctx.fillStyle = '#fbbf24';
+  for (let y = 12; y < h; y += 48) ctx.fillRect(w / 2 - 4, y, 8, 26);
+}, 1, 8);
+
+const bauhausTex = makeTex(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#f1f5f9'; ctx.fillRect(0, 0, w, h);
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 3; col++) {
+      const x = 22 + col * 76, y = 20 + row * 58;
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(x - 3, y - 3, 54, 40);
+      const grad = ctx.createLinearGradient(x, y, x + 48, y + 34);
+      grad.addColorStop(0, '#7dd3fc'); grad.addColorStop(1, '#0284c7');
+      ctx.fillStyle = grad; ctx.fillRect(x, y, 48, 34);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x + 4, y + 4, 12, 26);
+    }
+  }
+});
+
+const signTex = makeTex(256, 96, (ctx, w, h) => {
+  ctx.fillStyle = '#1d4ed8'; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.strokeRect(5, 5, w - 10, h - 10);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('רחוב אלנבי', w / 2, 42);
+  ctx.font = 'bold 20px sans-serif'; ctx.fillText('ALLENBY ST', w / 2, 74);
+});
+
+const flagTex = makeTex(256, 160, (ctx, w, h) => {
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#1d4ed8'; ctx.fillRect(0, 18, w, 24); ctx.fillRect(0, h - 42, w, 24);
+  ctx.strokeStyle = '#1d4ed8'; ctx.lineWidth = 6;
+  const cx = w / 2, cy = h / 2, r = 28;
+  for (let dir of [1, -1]) {
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const a = (i * 2 * Math.PI) / 3 + (dir > 0 ? -Math.PI / 2 : Math.PI / 2);
+      const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.stroke();
+  }
+});
+
+// --- GLB LOADER WITH PROCEDURAL FALLBACK ---
+const gltfLoader = new GLTFLoader();
+const glbCache = {};
+const mixers = [];
+
+async function preloadGLBs() {
+  await Promise.all(Object.entries(MODEL_PATHS).map(async ([key, url]) => {
+    try {
+      const gltf = await gltfLoader.loadAsync(url);
+      glbCache[key] = gltf;
+    } catch {
+      glbCache[key] = null; // Clean fallback to high-detail PBR procedural rig
+    }
+  }));
+}
+
+function instantiateGLB(key, targetHeight) {
+  const gltf = glbCache[key];
+  if (!gltf) return null;
+  const clone = gltf.scene.clone(true);
+  const box = new THREE.Box3().setFromObject(clone);
+  const h = box.max.y - box.min.y || 1;
+  const s = targetHeight / h;
+  clone.scale.setScalar(s);
+  clone.position.y -= box.min.y * s;
+  clone.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  let mixer = null;
+  if (gltf.animations && gltf.animations.length) {
+    mixer = new THREE.AnimationMixer(clone);
+    mixer.clipAction(gltf.animations[0]).play();
+    mixers.push(mixer);
+  }
+  return { root: clone, mixer };
+}
+
+// --- ANIMATED SHADER OCEAN ---
+const oceanUniforms = {
+  uTime: { value: 0 },
+  uShallowColor: { value: new THREE.Color(0x22d3ee) },
+  uDeepColor: { value: new THREE.Color(0x0369a1) }
+};
+const ocean = new THREE.Mesh(
+  new THREE.PlaneGeometry(420, 420, 72, 72).rotateX(-Math.PI / 2),
+  new THREE.ShaderMaterial({
+    uniforms: oceanUniforms,
+    vertexShader: `
+      varying vec3 vWorldPos; uniform float uTime;
+      void main() {
+        vec3 p = position;
+        p.y += sin(p.x * 0.14 + uTime * 1.8) * 0.25 + cos(p.z * 0.12 + uTime * 1.4) * 0.25;
+        vec4 wp = modelMatrix * vec4(p, 1.0); vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      varying vec3 vWorldPos; uniform float uTime; uniform vec3 uDeepColor; uniform vec3 uShallowColor;
+      void main() {
+        float dist = length(vWorldPos.xz);
+        float t = clamp((dist - 44.0) / 42.0, 0.0, 1.0);
+        vec3 col = mix(uShallowColor, uDeepColor, t);
+        float wave = sin(dist * 0.65 - uTime * 2.6 + sin(vWorldPos.x * 0.28) * 1.5);
+        float foam = smoothstep(46.0, 52.0, dist) * (1.0 - smoothstep(52.0, 57.0, dist));
+        foam *= smoothstep(0.15, 0.85, wave * 0.5 + 0.5);
+        col = mix(col, vec3(0.95, 0.99, 1.0), foam * 0.8);
+        float glint = pow(max(0.0, sin(vWorldPos.x * 0.35 + uTime) * cos(vWorldPos.z * 0.35 - uTime)), 10.0);
+        col += vec3(0.35, 0.45, 0.55) * glint;
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  })
+);
+ocean.position.y = -0.8;
+scene.add(ocean);
+
+// --- ARTICULATED CHARACTER BUILDER ---
+function buildArticulatedChar(colors) {
+  const root = new THREE.Group();
+  const legGeo = new THREE.BoxGeometry(0.38, 0.85, 0.4);
+  const armGeo = new THREE.BoxGeometry(0.34, 0.95, 0.34);
+
+  const lLeg = new THREE.Mesh(legGeo, new THREE.MeshStandardMaterial({ color: colors.pants, roughness: 0.7 }));
+  lLeg.position.set(-0.26, 0.45, 0); lLeg.castShadow = true; root.add(lLeg);
+  const rLeg = lLeg.clone(); rLeg.position.x = 0.26; root.add(rLeg);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.25, 0.62), new THREE.MeshStandardMaterial({ color: colors.torso, roughness: 0.45, metalness: 0.15 }));
+  torso.position.y = 1.48; torso.castShadow = true; root.add(torso);
+
+  // Gold lapel/tie accent
+  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.85, 0.66), new THREE.MeshStandardMaterial({ color: colors.accent, metalness: 0.7, roughness: 0.25 }));
+  tie.position.y = 1.5; root.add(tie);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.84, 0.84), new THREE.MeshStandardMaterial({ color: colors.skin, roughness: 0.6 }));
+  head.position.y = 2.55; head.castShadow = true; root.add(head);
+
+  // Eyes facing +Z
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+  const lEye = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.06), eyeMat);
+  lEye.position.set(-0.18, 2.6, 0.42); root.add(lEye);
+  const rEye = lEye.clone(); rEye.position.x = 0.18; root.add(rEye);
+
+  if (colors.kippah) {
+    const kippah = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.14, 18), new THREE.MeshStandardMaterial({ color: colors.kippah, roughness: 0.4 }));
+    kippah.position.y = 3.02; root.add(kippah);
+  }
+
+  const lArm = new THREE.Group(); lArm.position.set(-0.76, 1.95, 0);
+  const lArmMesh = new THREE.Mesh(armGeo, new THREE.MeshStandardMaterial({ color: colors.torso, roughness: 0.5 }));
+  lArmMesh.position.y = -0.35; lArmMesh.castShadow = true; lArm.add(lArmMesh); root.add(lArm);
+
+  const rArm = new THREE.Group(); rArm.position.set(0.76, 1.95, 0);
+  const rArmMesh = lArmMesh.clone(); rArm.add(rArmMesh); root.add(rArm);
+
+  // Glowing Crusader Sword in right hand
+  const sword = new THREE.Group();
+  sword.position.set(0, -0.78, 0.18); sword.rotation.x = Math.PI / 2.2;
+  const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.12), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 }));
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.75, 0.24), new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.9, roughness: 0.12, emissive: colors.bladeGlow || 0x000000, emissiveIntensity: 0.35 }));
+  blade.position.y = 0.92; blade.castShadow = true;
+  sword.add(hilt, blade); rArm.add(sword);
+
+  return { root, lLeg, rLeg, lArm, rArm, torso, head };
+}
+
+// --- PLAYER SETUP ---
+const playerWrap = new THREE.Group();
+playerWrap.position.set(0, 0.6, 14);
+scene.add(playerWrap);
+
+let playerRig = null;
+function initPlayerVisual() {
+  const glb = instantiateGLB('player', 3.0);
+  if (glb) {
+    playerWrap.add(glb.root);
+    playerRig = { root: glb.root, isGLB: true };
+  } else {
+    playerRig = buildArticulatedChar({ torso: 0x6b21a8, pants: 0x1e293b, accent: 0xfbbf24, skin: 0xfdba74, kippah: 0x2563eb, bladeGlow: 0x38bdf8 });
+    playerWrap.add(playerRig.root);
+  }
+}
+
+const shieldSphere = new THREE.Mesh(
+  new THREE.SphereGeometry(2.0, 24, 24),
+  new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32, emissive: 0x0284c7, emissiveIntensity: 0.6 })
+);
+shieldSphere.position.y = 1.6; shieldSphere.visible = false;
+playerWrap.add(shieldSphere);
+
+// Sword Slash Arc Visual
+const slashArc = new THREE.Mesh(
+  new THREE.RingGeometry(1.4, 3.2, 24, 1, -Math.PI * 0.45, Math.PI * 0.9),
+  new THREE.MeshBasicMaterial({ color: 0x7dd3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+);
+slashArc.rotation.x = -Math.PI / 2; slashArc.position.set(0, 1.5, 0.6); slashArc.visible = false;
+playerWrap.add(slashArc);
+
+const petMesh = new THREE.Mesh(
+  new THREE.OctahedronGeometry(0.42),
+  new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.7, metalness: 0.5 })
+);
+petMesh.visible = false; scene.add(petMesh);
+
+// --- PARTICLES & WORLD ---
+const worldGroup = new THREE.Group(); scene.add(worldGroup);
+const particles = [];
+let enemies = [], interactables = [], flags = [], portalBarrier = null;
+
+function spawnBurst(pos, color, count = 12, speed = 7) {
+  const geo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
+  const mat = new THREE.MeshBasicMaterial({ color });
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.copy(pos);
+    scene.add(m);
+    particles.push({
+      mesh: m,
+      vel: new THREE.Vector3((Math.random() - 0.5) * speed, Math.random() * speed * 0.9 + 1, (Math.random() - 0.5) * speed),
+      life: 0.45 + Math.random() * 0.25
+    });
+  }
+}
+
+function showDmgText(worldPos, text, color = '#fbbf24') {
+  const v = worldPos.clone().add(new THREE.Vector3(0, 2.8, 0)).project(camera);
+  if (v.z > 1) return;
+  const el = document.createElement('div');
+  el.className = 'dmg-num';
+  el.style.left = `${(v.x * 0.5 + 0.5) * window.innerWidth}px`;
+  el.style.top = `${(-v.y * 0.5 + 0.5) * window.innerHeight}px`;
+  el.style.color = color; el.textContent = text;
+  document.getElementById('dmgLayer').appendChild(el);
+  setTimeout(() => el.remove(), 800);
+}
+
+function buildStructure(key, fallbackFn, x, y, z, rotY = 0, targetH = 11) {
+  const glb = instantiateGLB(key, targetH);
+  if (glb) {
+    glb.root.position.set(x, y, z); glb.root.rotation.y = rotY;
+    worldGroup.add(glb.root);
+    return glb.root;
+  }
+  const obj = fallbackFn();
+  obj.position.set(x, y, z); obj.rotation.y = rotY;
+  worldGroup.add(obj);
+  return obj;
+}
+
+function makeBauhausFallback(awningColor = 0xf97316) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(10, 11, 10), new THREE.MeshStandardMaterial({ map: bauhausTex, roughness: 0.65 }));
+  base.position.y = 5.5; base.castShadow = true; base.receiveShadow = true; g.add(base);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.7, 10.6), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 }));
+  roof.position.y = 11.2; roof.castShadow = true; g.add(roof);
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.35, 2.8), new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.6 }));
+  awning.position.set(0, 3.2, 6.2); awning.rotation.x = 0.2; awning.castShadow = true; g.add(awning);
+  return g;
+}
+
+function makePalmFallback() {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.55, 7.5, 8), new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 }));
+  trunk.position.y = 3.75; trunk.castShadow = true; g.add(trunk);
+  for (let i = 0; i < 6; i++) {
+    const frond = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.2, 5), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.6 }));
+    frond.position.y = 7.4; frond.rotation.z = Math.PI / 2.6; frond.rotation.y = (i * Math.PI) / 3;
+    frond.translateY(1.6); frond.castShadow = true; g.add(frond);
+  }
+  return g;
+}
+
+function buildIsland(name) {
+  state.island = name;
+  while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
+  enemies = []; interactables = []; flags = []; portalBarrier = null;
+
+  const isTA = name === 'telaviv';
+  scene.background = new THREE.Color(isTA ? 0x67c6ff : 0xfde68a);
+  scene.fog.color.set(isTA ? 0x8be0ff : 0xfef3c7);
+
+  // Island Beach + Plateau
+  const beach = new THREE.Mesh(new THREE.CylinderGeometry(52, 57, 1.4, 64), new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.92 }));
+  beach.position.y = -0.6; beach.receiveShadow = true; worldGroup.add(beach);
+
+  const ground = new THREE.Mesh(new THREE.CylinderGeometry(44, 46, 1.2, 64), new THREE.MeshStandardMaterial({ color: isTA ? 0x4ade80 : 0xeab308, roughness: 0.85 }));
+  ground.position.y = -0.1; ground.receiveShadow = true; worldGroup.add(ground);
+
+  // Textured Asphalt Roads
+  const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.8 });
+  const rNS = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 86).rotateX(-Math.PI / 2), roadMat);
+  rNS.position.y = 0.53; rNS.receiveShadow = true; worldGroup.add(rNS);
+  const rEW = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 86).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), roadMat);
+  rEW.position.y = 0.52; rEW.receiveShadow = true; worldGroup.add(rEW);
+
+  if (isTA) {
+    // Roundabout + Glowing Tel Aviv Egg
+    const lawn = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.6, 0.35, 36), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.75 }));
+    lawn.position.y = 0.58; lawn.receiveShadow = true; worldGroup.add(lawn);
+    const egg = new THREE.Mesh(new THREE.SphereGeometry(1.35, 24, 24), new THREE.MeshStandardMaterial({ color: 0xfef08a, metalness: 0.2, roughness: 0.25, emissive: 0xf59e0b, emissiveIntensity: 0.25 }));
+    egg.scale.set(1, 1.35, 1); egg.position.set(0, 2.3, 0); egg.castShadow = true; worldGroup.add(egg);
+    interactables.push({ pos: new THREE.Vector3(0, 1, 0), radius: 5, label: 'Press [E] Hatch Tel Aviv Pet Egg (₪150)', action: hatchEgg });
+
+    // Allenby St Sign & Flag Poles
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 5.5), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.8 }));
+    pole.position.set(5.5, 3.2, 7.5); worldGroup.add(pole);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.95, 0.12), new THREE.MeshStandardMaterial({ map: signTex }));
+    sign.position.set(5.5, 5.2, 7.5); sign.rotation.y = -0.4; worldGroup.add(sign);
+
+    [[-5.5, -8], [5.5, -8], [-5.5, 8]].forEach(([fx, fz]) => {
+      const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 8.5), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7 }));
+      fp.position.set(fx, 4.7, fz); worldGroup.add(fp);
+      const fl = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.0, 10, 4), new THREE.MeshStandardMaterial({ map: flagTex, side: THREE.DoubleSide }));
+      fl.position.set(fx + 1.6, 7.6, fz); worldGroup.add(fl); flags.push(fl);
+    });
+
+    // Buildings & Palm Trees (GLB-ready!)
+    buildStructure('buildingA', () => makeBauhausFallback(0xf97316), -15, 0.5, -15, 0, 12);
+    buildStructure('buildingB', () => makeBauhausFallback(0x2563eb), 15, 0.5, -15, 0, 12);
+    buildStructure('buildingA', () => makeBauhausFallback(0x16a34a), -15, 0.5, 15, Math.PI, 12);
+    buildStructure('buildingB', () => makeBauhausFallback(0xeab308), 15, 0.5, 15, Math.PI, 12);
+
+    [[-26,-10],[26,-10],[-26,10],[26,10],[-12,-28],[12,-28]].forEach(([px, pz]) => {
+      buildStructure('palmTree', makePalmFallback, px, 0.5, pz, Math.random() * 6, 9);
+    });
+
+    // North Harbor Pier, Boat & Forcefield Portal
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.7, 14), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 }));
+    pier.position.set(0, 0.45, -47); pier.receiveShadow = true; worldGroup.add(pier);
+
+    buildStructure('boat', () => {
+      const b = new THREE.Group();
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.4, 7.5), new THREE.MeshStandardMaterial({ color: 0x92400e }));
+      hull.position.y = 0.7; hull.castShadow = true; b.add(hull);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 6), new THREE.MeshStandardMaterial({ color: 0xfef3c7 }));
+      mast.position.y = 3.6; b.add(mast);
+      return b;
+    }, 6.2, -0.3, -51, 0.3, 5);
+
+    portalBarrier = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.5, 4.5, 8.5, 32, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: state.bossDefeated ? 0x22c55e : 0x38bdf8, transparent: true, opacity: 0.42,
+        emissive: state.bossDefeated ? 0x22c55e : 0x0ea5e9, emissiveIntensity: 1.1, side: THREE.DoubleSide
+      })
+    );
+    portalBarrier.position.set(0, 4.5, -45); worldGroup.add(portalBarrier);
+    interactables.push({
+      pos: new THREE.Vector3(0, 1, -45), radius: 5.5,
+      label: state.bossDefeated ? 'Press [E] Sail to Lost City!' : '🔒 Sealed! Beat the Tel Aviv Boss (Defeat 6 Guards first)',
+      action: () => { if (state.bossDefeated) { buildIsland('lostcity'); showToast('⛵ Welcome to Lost City!'); } }
+    });
+
+    [[-17, 0], [17, 0], [0, 22], [-22, -22], [22, -22], [0, -22]].forEach(([ex, ez]) =>
+      spawnEnemy('Goblin Guard', ex, ez, 95, 12, 55, false)
+    );
+    if (state.bossSpawned && !state.bossDefeated) spawnBoss();
+  } else {
+    // Lost City Island 2
+    [[-16,-16],[16,-16],[-16,16],[16,16]].forEach(([px, pz]) => {
+      const pyr = new THREE.Mesh(new THREE.ConeGeometry(7.5, 11, 4), new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.85, flatShading: true }));
+      pyr.position.set(px, 6, pz); pyr.castShadow = true; pyr.receiveShadow = true; worldGroup.add(pyr);
+    });
+    const gate = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.8, 7, 24, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45, emissive: 0x0284c7, emissiveIntensity: 1.0, side: THREE.DoubleSide }));
+    gate.position.set(0, 4, 42); worldGroup.add(gate);
+    interactables.push({ pos: new THREE.Vector3(0, 1, 42), radius: 5.5, label: 'Press [E] Return to Tel Aviv', action: () => buildIsland('telaviv') });
+    [[-16,0],[16,0],[0,-18],[-18,-20],[18,-20]].forEach(([ex, ez]) => spawnEnemy('Sand Golem', ex, ez, 250, 24, 140, false));
+  }
+  updateHUD();
+}
+
+function spawnEnemy(name, x, z, maxHp, dmg, reward, isBoss) {
+  const key = isBoss ? 'boss' : 'goblin';
+  const glb = instantiateGLB(key, isBoss ? 5.5 : 2.8);
+  let rig;
+  if (glb) {
+    rig = { root: glb.root, isGLB: true };
+  } else {
+    rig = buildArticulatedChar({
+      torso: isBoss ? 0x7f1d1d : 0x15803d, pants: 0x1e293b, accent: 0xfbbf24,
+      skin: isBoss ? 0x991b1b : 0x4ade80, bladeGlow: isBoss ? 0xef4444 : 0x000000
+    });
+    if (isBoss) rig.root.scale.setScalar(1.85);
+  }
+  rig.root.position.set(x, 0.6, z);
+  const hpBg = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.24), new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide }));
+  hpBg.position.y = isBoss ? 6.4 : 3.4;
+  const hpBar = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.16), new THREE.MeshBasicMaterial({ color: isBoss ? 0xf59e0b : 0xef4444, side: THREE.DoubleSide }));
+  hpBar.position.set(0, hpBg.position.y, 0.02);
+  rig.root.add(hpBg, hpBar);
+  worldGroup.add(rig.root);
+  enemies.push({ rig, hpBar, name, hp: maxHp, maxHp, dmg, reward, isBoss, atkCd: 0, spawn: new THREE.Vector3(x, 0.6, z) });
+}
+
+function spawnBoss() {
+  state.bossSpawned = true;
+  spawnEnemy('Tel Aviv Warlord (BOSS)', 0, -34, 520, 28, 350, true);
+  playTone(180, 0.4, 'sawtooth', 0.1);
+  showToast('⚠️ ISLAND BOSS SPAWNED AT NORTH HARBOR!');
+  updateHUD();
+}
+
+// --- COMBAT & SKILLS ---
+let camYaw = 0, camPitch = 0.38, velY = 0;
+let swingT = 0, spinT = 0, atkCd = 0, cd2 = 0, cd3 = 0, cdQ = 0, isBlocking = false;
+
+function getPower() {
+  let p = 18 + state.level * 5;
+  state.inventory.forEach(i => { if (i.equipped && i.dmg) p += i.dmg; });
+  if (state.pet) p += state.pet.bonus;
+  return p;
+}
+
+function recalcGear() {
+  let hp = 400 + state.level * 40, cap = 2500, mult = 1;
+  state.inventory.forEach(i => {
+    if (!i.equipped) return;
+    if (i.hp) hp += i.hp;
+    if (i.cap) cap = Math.max(cap, i.cap);
+    if (i.mult) mult = Math.max(mult, i.mult);
+  });
+  state.maxHp = hp; state.goldCap = cap; state.goldMult = mult;
+  if (state.hp > state.maxHp) state.hp = state.maxHp;
+}
+
+function dealAreaDamage(radius, mult = 1, color = 0x7dd3fc) {
+  const dmg = Math.round(getPower() * mult);
+  let hitAny = false;
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.rig.root.position.distanceTo(playerWrap.position) <= radius + (e.isBoss ? 1.5 : 0)) {
+      e.hp -= dmg; hitAny = true;
+      e.hpBar.scale.x = Math.max(0, e.hp / e.maxHp);
+      spawnBurst(e.rig.root.position.clone().add(new THREE.Vector3(0, 1.8, 0)), color, 10, 8);
+      showDmgText(e.rig.root.position, `-${dmg}`, mult > 1.3 ? '#f43f5e' : '#fbbf24');
+      if (e.hp <= 0) onEnemyKilled(e, i);
+    }
+  }
+  playTone(hitAny ? 320 : 540, 0.09, hitAny ? 'square' : 'triangle', 0.07);
+}
+
+function triggerAttack() {
+  if (atkCd > 0) return;
+  atkCd = 0.34; swingT = 0.24;
+  playerWrap.rotation.y = camYaw + Math.PI;
+  slashArc.visible = true;
+  setTimeout(() => slashArc.visible = false, 140);
+  dealAreaDamage(4.2, 1.0, 0x38bdf8);
+}
+
+function triggerSpin() {
+  if (cd2 > 0) return;
+  cd2 = 4.0; spinT = 0.45;
+  spawnBurst(playerWrap.position.clone().add(new THREE.Vector3(0, 1.4, 0)), 0xa855f7, 18, 11);
+  dealAreaDamage(6.2, 1.8, 0xa855f7);
+}
+
+function triggerSlam() {
+  if (cd3 > 0) return;
+  cd3 = 6.0;
+  spawnBurst(playerWrap.position.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xf97316, 24, 13);
+  playTone(110, 0.28, 'sawtooth', 0.1);
+  dealAreaDamage(7.5, 2.3, 0xf97316);
+}
+
+function triggerDash() {
+  if (cdQ > 0) return;
+  cdQ = 1.6;
+  const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+  playerWrap.position.addScaledVector(fwd, 6.5);
+  spawnBurst(playerWrap.position.clone().add(new THREE.Vector3(0, 1.2, 0)), 0x38bdf8, 12, 6);
+  playTone(620, 0.12, 'sine', 0.06);
+}
+
+function onEnemyKilled(e, idx) {
+  worldGroup.remove(e.rig.root);
+  enemies.splice(idx, 1);
+  state.gold = Math.min(state.goldCap, state.gold + Math.round(e.reward * state.goldMult));
+  gainXp(e.isBoss ? 190 : 45);
+  if (Math.random() < 0.6 || e.isBoss) {
+    const item = e.isBoss
+      ? { id: state.nextId++, name: 'Crusader Sword', type: 'sword', dmg: 68, rarity: 'epic', equipped: false }
+      : { id: state.nextId++, name: 'Iron Sword', type: 'sword', dmg: 35, rarity: 'rare', equipped: false };
+    state.inventory.push(item);
+    showToast(`🎁 Looted ${item.name}!`);
+  }
+  if (state.island === 'telaviv') {
+    if (e.isBoss) {
+      state.bossDefeated = true; state.unlocked.lostcity = true;
+      if (portalBarrier) { portalBarrier.material.color.setHex(0x22c55e); portalBarrier.material.emissive.setHex(0x22c55e); }
+      showToast('🎉 BOSS DEFEATED! North Harbor Portal to Lost City is OPEN!');
+    } else if (!state.bossSpawned) {
+      state.kills++;
+      if (state.kills >= 6) spawnBoss();
+    }
+  } else {
+    setTimeout(() => { if (state.island === 'lostcity') spawnEnemy('Sand Golem', e.spawn.x, e.spawn.z, 250, 24, 140, false); }, 5000);
+  }
+  updateHUD();
+}
+
+function gainXp(amt) {
+  state.xp += amt;
+  while (state.xp >= state.xpNext) {
+    state.xp -= state.xpNext; state.level++; state.xpNext = Math.floor(state.xpNext * 1.35);
+    recalcGear(); state.hp = state.maxHp;
+    playTone(720, 0.25, 'triangle', 0.09);
+    showToast(`⬆️ Level ${state.level}!`);
+  }
+}
+
+function hatchEgg() {
+  if (state.gold < 150) return showToast('Need ₪150 to hatch!');
+  state.gold -= 150;
+  const pets = [{ name: 'Sabra Pup', bonus: 20, color: 0xfbbf24 }, { name: 'Sea Gull', bonus: 30, color: 0x38bdf8 }, { name: 'Golem Orb', bonus: 45, color: 0xa855f7 }];
+  state.pet = pets[Math.floor(Math.random() * pets.length)];
+  petMesh.material.color.setHex(state.pet.color); petMesh.visible = true;
+  showToast(`🐣 Hatched ${state.pet.name} (+${state.pet.bonus} Power)!`);
+  updateHUD();
+}
+
+// --- INVENTORY & MODALS ---
+window.equipBest = () => {
+  ['sword', 'armor', 'kippah', 'wallet'].forEach(t => {
+    const g = state.inventory.filter(i => i.type === t);
+    g.forEach(i => i.equipped = false);
+    if (g.length) { g.sort((a, b) => (b.dmg || b.hp || b.cap) - (a.dmg || a.hp || a.cap)); g[0].equipped = true; }
+  });
+  recalcGear(); renderInv(); updateHUD();
+};
+window.mergeAll = () => {
+  let merged = false;
+  const names = [...new Set(state.inventory.map(i => i.name))];
+  names.forEach(n => {
+    while (state.inventory.filter(i => i.name === n).length >= 3) {
+      const base = state.inventory.find(i => i.name === n);
+      let rem = 0;
+      state.inventory = state.inventory.filter(i => (i.name === n && rem < 3) ? (rem++, false) : true);
+      state.inventory.push({
+        id: state.nextId++, name: 'Master ' + base.name, type: base.type,
+        dmg: base.dmg ? Math.round(base.dmg * 1.8) : 0, hp: base.hp ? Math.round(base.hp * 1.8) : 0,
+        cap: base.cap ? Math.round(base.cap * 2) : 0, mult: base.mult ? +(base.mult + 0.5).toFixed(2) : 0,
+        rarity: 'epic', equipped: true
+      });
+      merged = true;
+    }
+  });
+  showToast(merged ? '⭐ Merged 3x items!' : 'Need 3 identical items to merge!');
+  window.equipBest();
+};
+window.sellUnused = () => {
+  let earned = 0;
+  state.inventory = state.inventory.filter(i => !i.equipped ? (earned += 40, false) : true);
+  state.gold = Math.min(state.goldCap, state.gold + earned);
+  showToast(`💰 Sold unused gear for ₪${earned}!`);
+  renderInv(); updateHUD();
+};
+window.equipItem = id => {
+  const t = state.inventory.find(i => i.id === id);
+  state.inventory.forEach(i => { if (i.type === t.type) i.equipped = false; });
+  t.equipped = true; recalcGear(); renderInv(); updateHUD();
+};
+function renderInv() {
+  document.getElementById('invGrid').innerHTML = state.inventory.map(i => `
+    <div class="card ${i.rarity} ${i.equipped ? 'equipped' : ''}">
+      <div style="font-weight:900;font-size:14px">${i.name}</div>
+      <div style="font-size:11px;color:#475569;text-transform:uppercase">${i.rarity} ${i.type}</div>
+      <div style="font-weight:800;color:#0284c7;font-size:13px">${i.dmg ? '+'+i.dmg+' DMG' : i.hp ? '+'+i.hp+' HP' : 'Cap ₪'+i.cap}</div>
+      <button class="btn ${i.equipped ? 'btn-green' : 'btn-blue'}" onclick="equipItem(${i.id})">${i.equipped ? 'Equipped' : 'Equip'}</button>
+    </div>`).join('');
+}
+window.travelIsland = key => { buildIsland(key); window.closeModals(); };
+window.openModal = id => {
+  document.exitPointerLock?.();
+  document.querySelectorAll('.modal-bg').forEach(m => m.style.display = 'none');
+  if (id === 'invModal') renderInv();
+  if (id === 'mapModal') {
+    const list = [
+      { key: 'telaviv', name: 'Tel Aviv Island', desc: 'Starter Island — Beat 6 Guards + Warlord Boss' },
+      { key: 'lostcity', name: 'Lost City', desc: 'Desert Ruins — Unlocks after Island 1 Boss' },
+      { key: 'atlantis', name: 'Atlantis', desc: 'Underwater Kingdom (Lv 125+)' }
+    ];
+    document.getElementById('mapList').innerHTML = list.map(isl => `
+      <div class="island-row ${state.island === isl.key ? 'current' : ''}">
+        <div><div style="font-weight:900">${isl.name}</div><div style="font-size:12px;color:#475569">${isl.desc}</div></div>
+        <button class="btn ${state.unlocked[isl.key] ? 'btn-blue' : ''}" ${!state.unlocked[isl.key] || state.island === isl.key ? 'disabled' : ''}
+          onclick="travelIsland('${isl.key}')">${state.island === isl.key ? 'Here' : state.unlocked[isl.key] ? 'Travel' : '🔒 Locked'}</button>
+      </div>`).join('');
+  }
+  document.getElementById(id).style.display = 'flex';
+};
+window.closeModals = () => { document.querySelectorAll('.modal-bg').forEach(m => m.style.display = 'none'); };
+
+function showToast(msg) {
+  const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(window._tT); window._tT = setTimeout(() => t.style.display = 'none', 3200);
+}
+function updateHUD() {
+  document.getElementById('hpFill').style.width = `${(state.hp / state.maxHp) * 100}%`;
+  document.getElementById('hpText').textContent = `${Math.ceil(state.hp)} / ${state.maxHp}`;
+  document.getElementById('goldText').textContent = state.gold;
+  document.getElementById('capText').textContent = state.goldCap;
+  document.getElementById('powerText').textContent = getPower();
+  document.getElementById('petBuffText').textContent = state.pet ? state.pet.name : 'None';
+  document.getElementById('lvlText').textContent = `Level ${state.level}`;
+  document.getElementById('xpFill').style.width = `${(state.xp / state.xpNext) * 100}%`;
+  document.getElementById('xpText').textContent = `${state.xp} / ${state.xpNext} XP`;
+  document.getElementById('potCount').textContent = state.potions;
+  document.getElementById('islandBadge').textContent = state.island === 'telaviv' ? 'Tel Aviv Island' : 'Lost City';
+  let q = `Defeat Goblin Guards: ${Math.min(state.kills, 6)} / 6`;
+  if (state.bossSpawned && !state.bossDefeated) q = '⚔️ Defeat Tel Aviv Warlord Boss!';
+  if (state.bossDefeated) q = '✅ Island 1 Cleared! Sail North (or press M)!';
+  if (state.island === 'lostcity') q = '🏜️ Battle Sand Golems in Lost City!';
+  document.getElementById('questText').textContent = q;
+}
+
+// --- POINTER LOCK & INPUTS ---
+const lockOverlay = document.getElementById('lockOverlay');
+const crosshair = document.getElementById('crosshair');
+lockOverlay.addEventListener('click', () => renderer.domElement.requestPointerLock());
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === renderer.domElement;
+  const anyModal = [...document.querySelectorAll('.modal-bg')].some(m => m.style.display === 'flex');
+  lockOverlay.style.display = (locked || anyModal) ? 'none' : 'flex';
+  crosshair.style.display = locked ? 'block' : 'none';
+});
+document.addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  camYaw -= e.movementX * 0.0024;
+  camPitch = Math.max(0.1, Math.min(1.12, camPitch + e.movementY * 0.002));
+});
+renderer.domElement.addEventListener('mousedown', e => {
+  if (document.pointerLockElement !== renderer.domElement) return renderer.domElement.requestPointerLock();
+  if (e.button === 0) triggerAttack();
+  if (e.button === 2) isBlocking = true;
+});
+window.addEventListener('mouseup', e => { if (e.button === 2) isBlocking = false; });
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+const keys = {};
+let activeInteract = null;
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase(); keys[k] = true;
+  if (k === 'i') return window.openModal('invModal');
+  if (k === 'm') return window.openModal('mapModal');
+  if (k === '2') triggerSpin();
+  if (k === '3') triggerSlam();
+  if (k === 'q') triggerDash();
+  if (k === 'f') isBlocking = true;
+  if (k === '5' && state.potions > 0 && state.hp < state.maxHp) { state.potions--; state.hp = Math.min(state.maxHp, state.hp + 200); updateHUD(); }
+  if (k === 'e' && activeInteract) activeInteract.action();
+  if (e.code === 'Space' && playerWrap.position.y <= 0.65) velY = 12.5;
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; if (e.key.toLowerCase() === 'f') isBlocking = false; });
+
+// --- MINIMAP ---
+const mmCtx = document.getElementById('minimap').getContext('2d');
+function drawMinimap() {
+  const w = 136, cx = 68, scale = 1.15;
+  mmCtx.clearRect(0, 0, w, w);
+  mmCtx.fillStyle = state.island === 'telaviv' ? '#166534' : '#a16207';
+  mmCtx.beginPath(); mmCtx.arc(cx, cx, 58, 0, Math.PI * 2); mmCtx.fill();
+  mmCtx.fillStyle = '#475569'; mmCtx.fillRect(cx - 5, 10, 10, 116); mmCtx.fillRect(10, cx - 5, 116, 10);
+  enemies.forEach(e => {
+    mmCtx.fillStyle = e.isBoss ? '#fbbf24' : '#ef4444';
+    mmCtx.beginPath(); mmCtx.arc(cx + e.rig.root.position.x * scale, cx + e.rig.root.position.z * scale, e.isBoss ? 5 : 3, 0, Math.PI * 2); mmCtx.fill();
+  });
+  mmCtx.fillStyle = '#38bdf8';
+  mmCtx.beginPath(); mmCtx.arc(cx + playerWrap.position.x * scale, cx + playerWrap.position.z * scale, 4.5, 0, Math.PI * 2); mmCtx.fill();
+}
+
+// --- STARTUP & GAME LOOP ---
+await preloadGLBs();
+initPlayerVisual();
+buildIsland('telaviv');
+recalcGear(); updateHUD();
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  oceanUniforms.uTime.value = t;
+  mixers.forEach(m => m.update(dt));
+
+  // Wave Flags
+  flags.forEach(fl => { fl.rotation.y = Math.sin(t * 3 + fl.position.x) * 0.18; });
+
+  // Camera-Relative Movement
+  const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+  const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+  const move = new THREE.Vector3();
+  if (keys['w']) move.add(fwd);
+  if (keys['s']) move.sub(fwd);
+  if (keys['d']) move.add(right);
+  if (keys['a']) move.sub(right);
+
+  const moving = move.lengthSq() > 0;
+  if (moving) {
+    move.normalize();
+    playerWrap.position.addScaledVector(move, 14.5 * dt);
+    playerWrap.rotation.y = Math.atan2(move.x, move.z);
+  }
+  const dCenter = Math.hypot(playerWrap.position.x, playerWrap.position.z);
+  if (dCenter > 47.5) { playerWrap.position.x *= 47.5 / dCenter; playerWrap.position.z *= 47.5 / dCenter; }
+
+  velY -= 32 * dt; playerWrap.position.y += velY * dt;
+  if (playerWrap.position.y < 0.6) { playerWrap.position.y = 0.6; velY = 0; }
+
+  // Cooldowns & Rig Animation
+  atkCd = Math.max(0, atkCd - dt); cd2 = Math.max(0, cd2 - dt); cd3 = Math.max(0, cd3 - dt); cdQ = Math.max(0, cdQ - dt);
+  [['cd2', cd2], ['cd3', cd3], ['cdQ', cdQ]].forEach(([id, v]) => {
+    const el = document.getElementById(id);
+    el.style.display = v > 0 ? 'flex' : 'none';
+    if (v > 0) el.textContent = v.toFixed(1);
+  });
+
+  shieldSphere.visible = isBlocking;
+  if (spinT > 0) { spinT -= dt; playerWrap.rotation.y += dt * 20; }
+  if (playerRig && !playerRig.isGLB) {
+    const stride = moving ? Math.sin(t * 13) * 0.65 : 0;
+    playerRig.lLeg.rotation.x = stride; playerRig.rLeg.rotation.x = -stride;
+    playerRig.lArm.rotation.x = -stride * 0.7;
+    if (swingT > 0) {
+      swingT -= dt;
+      playerRig.rArm.rotation.x = -Math.sin((swingT / 0.24) * Math.PI) * 2.2;
+    } else {
+      playerRig.rArm.rotation.x = stride * 0.7;
+    }
+  }
+
+  if (state.pet) {
+    petMesh.position.set(playerWrap.position.x + Math.cos(t * 2.5) * 1.9, 2.7 + Math.sin(t * 4) * 0.25, playerWrap.position.z + Math.sin(t * 2.5) * 1.9);
+    petMesh.rotation.y += dt * 2;
+  }
+
+  // Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.life -= dt;
+    p.vel.y -= 18 * dt; p.mesh.position.addScaledVector(p.vel, dt); p.mesh.scale.setScalar(Math.max(0.01, p.life * 2));
+    if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+  }
+
+  // Enemies
+  enemies.forEach(e => {
+    e.hpBar.lookAt(camera.position);
+    const dist = e.rig.root.position.distanceTo(playerWrap.position);
+    if (dist < 18 && dist > 2.6) {
+      const dir = new THREE.Vector3().subVectors(playerWrap.position, e.rig.root.position).setY(0).normalize();
+      e.rig.root.position.addScaledVector(dir, (e.isBoss ? 5.5 : 4.4) * dt);
+      e.rig.root.rotation.y = Math.atan2(dir.x, dir.z);
+      if (!e.rig.isGLB) {
+        const s = Math.sin(t * 10) * 0.55;
+        e.rig.lLeg.rotation.x = s; e.rig.rLeg.rotation.x = -s;
+      }
+    }
+    e.atkCd -= dt;
+    if (dist < (e.isBoss ? 4.2 : 3.0) && e.atkCd <= 0) {
+      e.atkCd = 1.15;
+      const incoming = isBlocking ? Math.floor(e.dmg * 0.2) : e.dmg;
+      state.hp = Math.max(0, state.hp - incoming);
+      showDmgText(playerWrap.position, isBlocking ? 'BLOCKED!' : `-${incoming}`, isBlocking ? '#38bdf8' : '#ef4444');
+      if (state.hp === 0) { state.hp = state.maxHp; playerWrap.position.set(0, 0.6, 14); showToast('💀 Respawned at Tel Aviv Roundabout!'); }
+      updateHUD();
+    }
+  });
+
+  // Interactables
+  activeInteract = interactables.find(it => it.pos.distanceTo(playerWrap.position) < it.radius) || null;
+  const banner = document.getElementById('promptBanner');
+  banner.style.display = activeInteract ? 'block' : 'none';
+  if (activeInteract) banner.textContent = activeInteract.label;
+
+  // Orbit Camera
+  const camDist = 11.5;
+  const desiredCam = new THREE.Vector3(
+    playerWrap.position.x + Math.sin(camYaw) * camDist * Math.cos(camPitch),
+    playerWrap.position.y + 2.2 + Math.sin(camPitch) * camDist,
+    playerWrap.position.z + Math.cos(camYaw) * camDist * Math.cos(camPitch)
+  );
+  camera.position.lerp(desiredCam, 0.18);
+  camera.lookAt(playerWrap.position.x, playerWrap.position.y + 2.0, playerWrap.position.z);
+
+  drawMinimap();
+  composer.render();
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
